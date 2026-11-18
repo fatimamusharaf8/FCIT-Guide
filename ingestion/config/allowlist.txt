@@ -1,0 +1,17 @@
+# FCIT Guide – Approved URL Allowlist
+# Format: one URL prefix per line
+# Lines starting with # are comments
+# Any crawled URL must start with one of these prefixes to be ingested
+
+# ── PUCIT main website ───────────────────────────────────────────
+https://pucit.edu.pk/
+
+# ── WordPress REST API (auto-crawled; not a browsable URL) ───────
+# (handled internally by pucit_crawler.py – listed for reference)
+
+# ── PU website – FCIT-related pages only ─────────────────────────
+https://pu.edu.pk/page/FCIT
+https://pu.edu.pk/page/faculty-of-computing
+https://pu.edu.pk/admissions
+https://pu.edu.pk/page/fee-structure
+https://pu.edu.pk/page/academic-calendar

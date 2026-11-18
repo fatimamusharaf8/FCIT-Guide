@@ -1,0 +1,142 @@
+[
+  {
+    "id": 1,
+    "question": "What are the eligibility criteria for BS Computer Science admission?",
+    "expected_url_keyword": "admission-criteria",
+    "type": "positive",
+    "category": "eligibility"
+  },
+  {
+    "id": 2,
+    "question": "What is the fee structure for undergraduate programs at FCIT?",
+    "expected_url_keyword": "fee-structure",
+    "type": "positive",
+    "category": "fee"
+  },
+  {
+    "id": 3,
+    "question": "Which programs are offered by the Department of Information Technology?",
+    "expected_url_keyword": "information-technology",
+    "type": "positive",
+    "category": "programs"
+  },
+  {
+    "id": 4,
+    "question": "Who are the faculty members in FCIT Punjab University?",
+    "expected_url_keyword": "faculty-fcit",
+    "type": "positive",
+    "category": "faculty"
+  },
+  {
+    "id": 5,
+    "question": "What degree programs are offered in Software Engineering?",
+    "expected_url_keyword": "software-engineering",
+    "type": "positive",
+    "category": "programs"
+  },
+  {
+    "id": 6,
+    "question": "What is the admission procedure for MPhil and PhD programs?",
+    "expected_url_keyword": "admission",
+    "type": "positive",
+    "category": "admission"
+  },
+  {
+    "id": 7,
+    "question": "What scholarships are available for FCIT students?",
+    "expected_url_keyword": "fee-structure",
+    "type": "positive",
+    "category": "scholarships"
+  },
+  {
+    "id": 8,
+    "question": "What are the requirements for BS Information Technology?",
+    "expected_url_keyword": "admission-criteria",
+    "type": "positive",
+    "category": "eligibility"
+  },
+  {
+    "id": 9,
+    "question": "How can I apply for BS Data Science at FCIT?",
+    "expected_url_keyword": "admission",
+    "type": "positive",
+    "category": "admission"
+  },
+  {
+    "id": 10,
+    "question": "What is the merit calculation formula for BS admission?",
+    "expected_url_keyword": "admission-criteria",
+    "type": "positive",
+    "category": "eligibility"
+  },
+  {
+    "id": 11,
+    "question": "BS Computer Science mein admission lene ke liye kya eligibility chahiye?",
+    "expected_url_keyword": "admission-criteria",
+    "type": "positive",
+    "category": "roman_urdu"
+  },
+  {
+    "id": 12,
+    "question": "FCIT mein semester fee kitni hoti hai?",
+    "expected_url_keyword": "fee-structure",
+    "type": "positive",
+    "category": "roman_urdu"
+  },
+  {
+    "id": 13,
+    "question": "FCIT ke dean kon hain aur administration office kahan hai?",
+    "expected_url_keyword": "faculty-fcit",
+    "type": "positive",
+    "category": "roman_urdu"
+  },
+  {
+    "id": 14,
+    "question": "Computer Science department mein kon kon se professors parhate hain?",
+    "expected_url_keyword": "faculty",
+    "type": "positive",
+    "category": "roman_urdu"
+  },
+  {
+    "id": 15,
+    "question": "MPhil Computer Science mein apply karne ka kya tareeqa hai?",
+    "expected_url_keyword": "admission",
+    "type": "positive",
+    "category": "roman_urdu"
+  },
+  {
+    "id": 16,
+    "question": "What is the capital of Australia?",
+    "expected_url_keyword": "",
+    "type": "negative",
+    "category": "general_knowledge"
+  },
+  {
+    "id": 17,
+    "question": "How do I bake a chocolate cake at home?",
+    "expected_url_keyword": "",
+    "type": "negative",
+    "category": "cooking"
+  },
+  {
+    "id": 18,
+    "question": "What are the rules of cricket and how many players in a team?",
+    "expected_url_keyword": "",
+    "type": "negative",
+    "category": "sports"
+  },
+  {
+    "id": 19,
+    "question": "Tell me the latest stock price of Apple.",
+    "expected_url_keyword": "",
+    "type": "negative",
+    "category": "finance"
+  },
+  {
+    "id": 20,
+    "question": "Who directed the movie Interstellar?",
+    "expected_url_keyword": "",
+    "type": "negative",
+    "category": "movies"
+  }
+]

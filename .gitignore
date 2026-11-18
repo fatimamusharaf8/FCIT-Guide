@@ -1,0 +1,53 @@
+# ── Python ──────────────────────────────────────────
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+*.whl
+
+# ── Environment / Secrets ───────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ── Data & Models (large files) ─────────────────────
+ingestion/data/raw/
+ingestion/data/cleaned/
+ingestion/data/chunks/
+*.pkl
+*.bin
+*.safetensors
+# keep .gitkeep placeholders
+!**/.gitkeep
+
+# ── Node / Frontend ──────────────────────────────────
+frontend/node_modules/
+frontend/.next/
+frontend/dist/
+frontend/.parcel-cache/
+
+# ── IDE & OS ─────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Logs ─────────────────────────────────────────────
+*.log
+logs/
+
+# ── Testing ──────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
