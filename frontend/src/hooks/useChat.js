@@ -64,7 +64,7 @@ export function useChat() {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [messages])
 
   const sendAudio = useCallback(async (audioFile) => {
     setError(null)
@@ -80,7 +80,7 @@ export function useChat() {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [messages])
 
   const sendImage = useCallback(async (imageFile) => {
     setError(null)
@@ -96,7 +96,7 @@ export function useChat() {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [messages])
 
   const clearMessages = useCallback(() => {
     setMessages([])

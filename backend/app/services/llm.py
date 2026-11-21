@@ -114,16 +114,36 @@ def generate_answer(
 
     messages.append({"role": "user", "content": user_message})
 
-    try:
-        resp = _get_groq().chat.completions.create(
-            model=settings.LLM_MODEL,
-            messages=messages,
-            max_tokens=1024,
-            temperature=0.1,   # low for factual accuracy
-        )
-        answer = resp.choices[0].message.content.strip()
-        logger.info("LLM answer generated (%d chars)", len(answer))
-        return answer
-    except Exception as exc:
-        logger.error("LLM generation failed: %s", exc)
-        return "An error occurred while generating the answer. Please try again."
+    # Candidate models to try in order of preference for high reliability
+    primary = settings.LLM_MODEL
+    fallbacks = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    models_to_try = [primary] + [m for m in fallbacks if m != primary]
+
+    last_error = None
+    for model_name in models_to_try:
+        try:
+            logger.info("Attempting LLM generation with model '%s'...", model_name)
+            resp = _get_groq().chat.completions.create(
+                model=model_name,
+                messages=messages,
+                max_tokens=1024,
+                temperature=0.1,   # low for factual accuracy
+            )
+            raw_content = resp.choices[0].message.content
+            if raw_content and raw_content.strip():
+                answer = raw_content.strip()
+                logger.info("LLM answer generated successfully using '%s' (%d chars)", model_name, len(answer))
+                return answer
+        except Exception as exc:
+            last_error = exc
+            logger.warning("LLM model '%s' failed: %s. Trying next candidate...", model_name, exc)
+
+    logger.error("All candidate LLM models failed. Last error: %s", last_error, exc_info=True)
+
+    # Graceful fallback: return top retrieved official chunks directly so the user gets the answer
+    top_chunk = chunks[0]
+    return (
+        f"**Official FCIT Information ({top_chunk.title}):**\n\n"
+        f"{top_chunk.raw_text}\n\n"
+        f"*(Note: Generated directly from official records: {top_chunk.url})*"
+    )
