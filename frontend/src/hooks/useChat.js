@@ -48,10 +48,15 @@ export function useChat() {
   const sendText = useCallback(async (query) => {
     if (!query.trim()) return
     setError(null)
+    const historyPayload = messages
+      .filter(m => m.id !== 'welcome')
+      .slice(-10)
+      .map(m => ({ role: m.role, content: m.content }))
+
     addMessage('user', query)
     setIsLoading(true)
     try {
-      const data = await sendTextQuery(query, sessionId.current)
+      const data = await sendTextQuery(query, sessionId.current, historyPayload)
       addMessage('assistant', data.answer, data.sources, { retrieved: data.retrieved_chunks })
     } catch (err) {
       setError(err.message)

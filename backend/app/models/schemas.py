@@ -18,10 +18,16 @@ class Source(BaseModel):
 
 # ── Chat ──────────────────────────────────────────────────────────
 
+class ChatMessage(BaseModel):
+    role:    str = Field(..., description="'user' or 'assistant'")
+    content: str = Field(..., description="Message text")
+
+
 class ChatRequest(BaseModel):
-    query:      str             = Field(..., min_length=1, max_length=1000)
-    session_id: Optional[str]  = None
-    language:   Optional[str]  = None   # "en" | "roman_urdu" (auto-detected if None)
+    query:      str                   = Field(..., min_length=1, max_length=1000)
+    session_id: Optional[str]        = None
+    language:   Optional[str]        = None   # "en" | "roman_urdu" (auto-detected if None)
+    history:    list[ChatMessage]    = Field(default_factory=list, description="Recent conversation turns for context memory")
 
 
 class ChatResponse(BaseModel):

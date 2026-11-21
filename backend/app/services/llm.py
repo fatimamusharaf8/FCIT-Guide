@@ -64,14 +64,16 @@ def _build_context(chunks: list[RetrievedChunk]) -> str:
 def generate_answer(
     query: str,
     chunks: list[RetrievedChunk],
+    history: list | None = None,
     language: str = "en",
 ) -> str:
     """
-    Generate a grounded answer from retrieved chunks.
+    Generate a grounded answer from retrieved chunks and recent conversation history.
 
     Args:
-        query:    The (possibly rewritten) user query.
+        query:    The user query.
         chunks:   Retrieved knowledge chunks.
+        history:  Recent conversation messages for context memory.
         language: 'en' or 'roman_urdu' – controls refusal message language.
 
     Returns:
@@ -91,19 +93,31 @@ def generate_answer(
 
     context = _build_context(chunks)
     user_message = (
-        f"Context:\n{context}\n\n"
-        f"Question: {query}\n\n"
+        f"Context from Official FCIT Knowledge Base:\n{context}\n\n"
+        f"User Question: {query}\n\n"
         f"Please answer the question using only the Context above. "
+        f"Maintain conversational continuity with the previous dialogue if relevant. "
         f"At the end, list the source numbers you used."
     )
+
+    # Build multi-turn messages array
+    messages = [{"role": "system", "content": _SYSTEM_PROMPT}]
+
+    # Inject recent history (up to MAX_HISTORY_TURNS turns)
+    if history:
+        recent = history[-(settings.MAX_HISTORY_TURNS * 2):]
+        for m in recent:
+            role = getattr(m, "role", None) or (m.get("role") if isinstance(m, dict) else "user")
+            content = getattr(m, "content", None) or (m.get("content") if isinstance(m, dict) else "")
+            if role in ["user", "assistant"] and content:
+                messages.append({"role": role, "content": content})
+
+    messages.append({"role": "user", "content": user_message})
 
     try:
         resp = _get_groq().chat.completions.create(
             model=settings.LLM_MODEL,
-            messages=[
-                {"role": "system", "content": _SYSTEM_PROMPT},
-                {"role": "user",   "content": user_message},
-            ],
+            messages=messages,
             max_tokens=1024,
             temperature=0.1,   # low for factual accuracy
         )

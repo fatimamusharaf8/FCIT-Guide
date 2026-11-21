@@ -45,6 +45,48 @@ def _get_groq() -> Groq:
     return _groq_client
 
 
+def contextualize_query(query: str, history: list | None = None) -> str:
+    """
+    If conversation history exists, reformulate follow-up questions
+    (e.g., 'And what about BS IT?', 'Fee kitni hai iski?') into a complete standalone search query.
+    """
+    if not history or not settings.GROQ_API_KEY or settings.GROQ_API_KEY.startswith("your_"):
+        return query
+
+    # Take up to the last MAX_HISTORY_TURNS * 2 messages
+    recent = history[-(settings.MAX_HISTORY_TURNS * 2):]
+    history_lines = []
+    for m in recent:
+        role = getattr(m, "role", None) or (m.get("role") if isinstance(m, dict) else "user")
+        content = getattr(m, "content", None) or (m.get("content") if isinstance(m, dict) else "")
+        history_lines.append(f"{role.capitalize()}: {content[:200]}")
+
+    history_text = "\n".join(history_lines)
+    prompt = (
+        "Given the recent conversation history and the user's latest question, "
+        "rewrite the latest question into a single standalone search query containing all necessary context "
+        "(such as department, degree name, topic like fee or eligibility). "
+        "If it is already clear and standalone, return it unchanged. "
+        "Output ONLY the rewritten standalone query, nothing else.\n\n"
+        f"Conversation History:\n{history_text}\n\n"
+        f"Latest Question: {query}\n"
+        "Standalone Query:"
+    )
+    try:
+        resp = _get_groq().chat.completions.create(
+            model=settings.REWRITER_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            max_tokens=80,
+            temperature=0.0,
+        )
+        reformulated = resp.choices[0].message.content.strip()
+        logger.info("Contextualized follow-up: '%s' → '%s'", query, reformulated)
+        return reformulated
+    except Exception as exc:
+        logger.warning("Contextualization skipped (%s)", exc)
+        return query
+
+
 def rewrite_to_english(roman_urdu_query: str) -> str:
     """
     Rewrite a Roman Urdu question into a clear English search query.

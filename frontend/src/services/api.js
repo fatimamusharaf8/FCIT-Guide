@@ -11,11 +11,11 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
  * @param {string|null} sessionId
  * @returns {Promise<{answer, sources, language, session_id, retrieved_chunks}>}
  */
-export async function sendTextQuery(query, sessionId = null) {
+export async function sendTextQuery(query, sessionId = null, history = []) {
   const res = await fetch(`${BASE_URL}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, session_id: sessionId }),
+    body: JSON.stringify({ query, session_id: sessionId, history }),
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))

@@ -32,6 +32,7 @@ class Settings:
     # ── RAG tuning ────────────────────────────────────────────────
     SIMILARITY_THRESHOLD:  float = float(os.getenv("SIMILARITY_THRESHOLD", "0.35"))
     MAX_RETRIEVED_CHUNKS:  int   = int(os.getenv("MAX_RETRIEVED_CHUNKS",   "6"))
+    MAX_HISTORY_TURNS:     int   = int(os.getenv("MAX_HISTORY_TURNS",      "5"))
 
     # ── Server ────────────────────────────────────────────────────
     API_HOST:    str = os.getenv("API_HOST", "0.0.0.0")
