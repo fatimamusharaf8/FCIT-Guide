@@ -27,11 +27,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ingestion.config.settings import CHUNKS_DIR, CLEANED_DIR
 from ingestion.crawlers.pucit_crawler import PucitCrawler
+from ingestion.crawlers.recursive_crawler import RecursiveCrawler
 from ingestion.processors.html_cleaner import clean_html
 from ingestion.processors.metadata_extractor import extract_metadata
 from ingestion.chunker.chunker import chunk_document, Chunk
 from ingestion.embedder.embedder import embed_texts
+from ingestion.embedder.local_index import INDEX_EMB_PATH, INDEX_META_PATH
 from ingestion.storage.supabase_uploader import upload_chunks
+import numpy as np
 
 # ── Logging ──────────────────────────────────────────────────────
 logging.basicConfig(

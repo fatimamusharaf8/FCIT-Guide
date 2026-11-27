@@ -85,7 +85,7 @@ def _chunk_to_record(chunk: Chunk, embedding: list[float]) -> dict[str, Any]:
         "academic_session": chunk.metadata.get("academic_session", ""),
         "chunk_index":      chunk.metadata.get("chunk_index", 0),
         "total_chunks":     chunk.metadata.get("total_chunks", 1),
-        "scrape_date":      chunk.metadata.get("scrape_date"),
+        "scrape_date":      chunk.metadata.get("scrape_date") or None,
         "content_hash":     chunk.content_hash,
     }
 

@@ -9,6 +9,8 @@ Preserves: meaningful headings, paragraphs, tables (as plain text).
 """
 
 import re
+import base64
+import urllib.parse
 import logging
 from bs4 import BeautifulSoup, NavigableString
 
@@ -46,8 +48,33 @@ def is_dummy_placeholder(text: str) -> bool:
 # Runs of whitespace
 _WHITESPACE_RE = re.compile(r"\n{3,}")
 
-# Looks like base64 (long alphanum run with = padding common in WP vc_raw_html)
-_BASE64_RE = re.compile(r"[A-Za-z0-9+/]{80,}={0,2}")
+# Visual Composer shortcodes (excluding vc_raw_html which we decode first)
+_WP_SHORTCODE_RE = re.compile(r"\[\/?\w[\w\-]*[^\]]*\]", re.IGNORECASE)
+
+
+def _decode_vc_raw_html(html: str) -> str:
+    """
+    WordPress pages on PUCIT heavily use Visual Composer [vc_raw_html] tags
+    storing URL-encoded base64 HTML containing the actual tables, headings, and inner content.
+    Decode them into plain HTML before extracting text.
+    """
+    def _repl(match):
+        raw_b64 = match.group(1).strip()
+        try:
+            unquoted = urllib.parse.unquote(raw_b64)
+            decoded = base64.b64decode(unquoted).decode("utf-8", errors="ignore")
+            if "%3C" in decoded or "%20" in decoded:
+                decoded = urllib.parse.unquote(decoded)
+            return f"\n{decoded}\n"
+        except Exception:
+            return ""
+
+    return re.sub(
+        r"\[vc_raw_html\](.*?)\[/vc_raw_html\]",
+        _repl,
+        html,
+        flags=re.DOTALL | re.IGNORECASE
+    )
 
 
 def _has_noise_class(tag) -> bool:
@@ -77,10 +104,13 @@ def _table_to_text(table) -> str:
 def clean_html(html: str, base_url: str = "") -> str:
     """
     Main entry point.
-    Returns clean plain text string.
+    Returns clean plain text string with all tables, headings, and inner content preserved.
     """
     if not html or not html.strip():
         return ""
+
+    # 0. Decode any Visual Composer raw HTML base64 blocks first
+    html = _decode_vc_raw_html(html)
 
     soup = BeautifulSoup(html, "lxml")
 
@@ -94,10 +124,9 @@ def clean_html(html: str, base_url: str = "") -> str:
             tag.decompose()
 
     # 3. Convert tables to plain text before stripping tags
-    table_texts: list[str] = []
     for table in list(soup.find_all("table")):
-        table_texts.append(_table_to_text(table))
-        table.replace_with("\n[TABLE]\n" + _table_to_text(table) + "\n[/TABLE]\n")
+        table_str = _table_to_text(table)
+        table.replace_with(f"\n[TABLE]\n{table_str}\n[/TABLE]\n")
 
     # 4. Convert headings to markdown-style lines
     for level in range(1, 7):
@@ -106,14 +135,18 @@ def clean_html(html: str, base_url: str = "") -> str:
             text = h.get_text(" ", strip=True)
             h.replace_with(f"\n{prefix} {text}\n")
 
-    # 5. Extract text
+    # 5. Preserve PDF and important links as readable text [Link Text](URL)
+    for a in list(soup.find_all("a", href=True)):
+        href = a.get("href", "").strip()
+        link_text = a.get_text(" ", strip=True)
+        if href and link_text and any(ext in href.lower() for ext in [".pdf", "/curriculum", "/admission", "/department"]):
+            a.replace_with(f" {link_text} ({href}) ")
+
+    # 6. Extract text
     text = soup.get_text(separator="\n")
 
-    # 6. Remove WP shortcodes
+    # 7. Remove remaining WP shortcodes
     text = _WP_SHORTCODE_RE.sub("", text)
-
-    # 7. Remove base64 blobs
-    text = _BASE64_RE.sub("", text)
 
     # 8. Normalise whitespace
     lines = [line.strip() for line in text.splitlines()]
