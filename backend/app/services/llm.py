@@ -126,7 +126,7 @@ def generate_answer(
             resp = _get_groq().chat.completions.create(
                 model=model_name,
                 messages=messages,
-                max_tokens=1024,
+                max_tokens=800,
                 temperature=0.1,   # low for factual accuracy
             )
             raw_content = resp.choices[0].message.content
