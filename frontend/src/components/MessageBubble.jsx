@@ -31,7 +31,7 @@ export default function MessageBubble({ message }) {
           {isUser ? (
             <p className="whitespace-pre-wrap">{message.content}</p>
           ) : (
-            <div className="prose prose-sm max-w-none prose-a:text-blue-600">
+            <div className="markdown-body text-sm">
               <ReactMarkdown>{message.content}</ReactMarkdown>
             </div>
           )}
