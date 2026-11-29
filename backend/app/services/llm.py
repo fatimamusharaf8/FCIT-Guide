@@ -54,7 +54,7 @@ _NO_CONTEXT_RESPONSE_RU = (
 def _get_groq() -> Groq:
     global _groq_client
     if _groq_client is None:
-        _groq_client = Groq(api_key=settings.GROQ_API_KEY)
+        _groq_client = Groq(api_key=settings.GROQ_API_KEY, max_retries=0)
     return _groq_client
 
 

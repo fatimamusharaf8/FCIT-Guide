@@ -20,10 +20,11 @@ logger = logging.getLogger(__name__)
 _groq_client: Groq | None = None
 
 # Common Roman Urdu words / patterns that rarely appear in English
+# Note: exclude "se" (Software Engineering) and "is" (English) to avoid false positives
 _ROMAN_URDU_MARKERS = re.compile(
-    r"\b(mein|hai|hain|ka|ki|ke|ko|se|aur|ya|kya|kaise|kahan|"
-    r"ap|aap|hum|yeh|woh|iska|uska|kis|liye|matlab|bata|karo|"
-    r"admission|eligibility.*ke|fee.*kya|program.*mein)\b",
+    r"\b(mein|hai|hain|ka|ki|ke|ko|aur|ya|kya|kaise|kahan|"
+    r"aap|hum|yeh|woh|iska|uska|kis|liye|matlab|bata|karo|kitni|kitna|"
+    r"kya\s+hai|batao|bataen|chahiye)\b",
     re.IGNORECASE,
 )
 
@@ -41,7 +42,7 @@ def detect_language(text: str) -> str:
 def _get_groq() -> Groq:
     global _groq_client
     if _groq_client is None:
-        _groq_client = Groq(api_key=settings.GROQ_API_KEY)
+        _groq_client = Groq(api_key=settings.GROQ_API_KEY, max_retries=0)
     return _groq_client
 
 
@@ -116,3 +117,57 @@ def rewrite_to_english(roman_urdu_query: str) -> str:
     except Exception as exc:
         logger.error("Query rewriting failed: %s", exc)
         return roman_urdu_query   # fallback: use original
+
+
+def prepare_search_query(
+    query: str,
+    history: list | None = None,
+    language: str = "en",
+) -> str:
+    """
+    Combine follow-up contextualization and Roman Urdu → English translation into a single
+    LLM call when needed, avoiding 2 sequential round-trips.
+    """
+    needs_context = bool(history)
+    needs_translation = (language == "roman_urdu")
+
+    if not needs_context and not needs_translation:
+        return query
+    if not settings.GROQ_API_KEY or settings.GROQ_API_KEY.startswith("your_"):
+        return query
+
+    if needs_context and not needs_translation:
+        return contextualize_query(query, history=history)
+    if needs_translation and not needs_context:
+        return rewrite_to_english(query)
+
+    # Both follow-up context AND Roman Urdu translation in one fast call
+    recent = history[-(settings.MAX_HISTORY_TURNS * 2):]
+    history_lines = []
+    for m in recent:
+        role = getattr(m, "role", None) or (m.get("role") if isinstance(m, dict) else "user")
+        content = getattr(m, "content", None) or (m.get("content") if isinstance(m, dict) else "")
+        history_lines.append(f"{role.capitalize()}: {content[:200]}")
+
+    prompt = (
+        "You are a search query optimizer for an FCIT university knowledge base. "
+        "Given the conversation history and a Roman Urdu follow-up question, "
+        "output a single standalone English search query with full context (degree, department, topic). "
+        "Output ONLY the English search query.\n\n"
+        f"History:\n{chr(10).join(history_lines)}\n\n"
+        f"Question: {query}\n"
+        "English Search Query:"
+    )
+    try:
+        resp = _get_groq().chat.completions.create(
+            model=settings.REWRITER_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            max_tokens=90,
+            temperature=0.0,
+        )
+        optimized = resp.choices[0].message.content.strip()
+        logger.info("Combined rewrite+contextualize: '%s' → '%s'", query, optimized)
+        return optimized or query
+    except Exception as exc:
+        logger.warning("Combined query prep failed (%s), using original", exc)
+        return query

@@ -48,6 +48,7 @@ The RPC function must be created in Supabase SQL editor:
 """
 
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import re
 from dataclasses import dataclass
@@ -205,6 +206,8 @@ def retrieve_chunks(
 
     client = _get_client()
     if client:
+        vector_results: list[RetrievedChunk] = []
+        kw_results: list[RetrievedChunk] = []
         try:
             resp = client.rpc(
                 "match_knowledge_chunks",
@@ -215,14 +218,18 @@ def retrieve_chunks(
                 }
             ).execute()
             vector_results = [_row_to_chunk(row) for row in (resp.data or [])]
-            kw_results = _keyword_title_hits(client, keywords, limit=max_chunks) if keywords else []
-            combined = vector_results + kw_results
-            if combined:
-                results = _rerank_and_dedupe(combined, keywords, max_chunks)
-                logger.info("Supabase retrieved %d chunks (vector=%d, kw=%d)", len(results), len(vector_results), len(kw_results))
-                return results
         except Exception as exc:
-            logger.warning("Supabase RPC retrieval failed (%s), trying local index", exc)
+            logger.warning("Supabase vector RPC failed (%s)", exc)
+
+        if keywords:
+            kw_results = _keyword_title_hits(client, keywords, limit=max_chunks)
+
+        combined = vector_results + kw_results
+        if combined:
+            results = _rerank_and_dedupe(combined, keywords, max_chunks)
+            logger.info("Supabase retrieved %d chunks (vector=%d, kw=%d)", len(results), len(vector_results), len(kw_results))
+            return results
+        logger.warning("Supabase returned 0 chunks, trying local index")
 
     # Local index fallback
     local_idx = _get_local_index()

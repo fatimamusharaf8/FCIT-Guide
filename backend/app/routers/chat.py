@@ -18,13 +18,15 @@ import uuid
 from fastapi import APIRouter, HTTPException
 
 from backend.app.models.schemas import ChatRequest, ChatResponse, Source
-from backend.app.services.rewriter  import detect_language, rewrite_to_english, contextualize_query
+from backend.app.services.cache     import SimpleTTLCache
+from backend.app.services.rewriter  import detect_language, prepare_search_query
 from backend.app.services.embedder  import embed_query
 from backend.app.services.retriever import retrieve_chunks
 from backend.app.services.llm       import generate_answer
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+_response_cache = SimpleTTLCache(maxsize=128, ttl=300)
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -42,13 +44,21 @@ async def chat(request: ChatRequest) -> ChatResponse:
     # 1. Language detection
     language = request.language or detect_language(query)
 
-    # 2. Contextualize query with recent conversation memory
-    search_query = contextualize_query(query, history=history)
+    # Fast cache hit for standalone queries (no conversation history)
+    cache_key = f"{language}:{query.lower()}" if not history else None
+    cached = _response_cache.get(cache_key) if cache_key else None
+    if cached is not None:
+        logger.info("Cache hit for query='%s'", query[:60])
+        return ChatResponse(
+            answer=cached.answer,
+            sources=cached.sources,
+            language=cached.language,
+            session_id=session_id,
+            retrieved_chunks=cached.retrieved_chunks,
+        )
 
-    # 3. Query rewriting (Roman Urdu → English for embedding/retrieval)
-    if language == "roman_urdu":
-        search_query = rewrite_to_english(search_query)
-        logger.info("Rewritten search query: '%s'", search_query)
+    # 2. Contextualize + rewrite Roman Urdu → English in a single call if needed
+    search_query = prepare_search_query(query, history=history, language=language)
 
     # 4. Embed
     try:
@@ -75,10 +85,13 @@ async def chat(request: ChatRequest) -> ChatResponse:
                 score=round(chunk.similarity, 3),
             ))
 
-    return ChatResponse(
+    response = ChatResponse(
         answer=answer,
         sources=sources,
         language=language,
         session_id=session_id,
         retrieved_chunks=len(chunks),
     )
+    if cache_key:
+        _response_cache.set(cache_key, response)
+    return response
