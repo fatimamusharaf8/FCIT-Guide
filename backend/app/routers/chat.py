@@ -57,8 +57,8 @@ async def chat(request: ChatRequest) -> ChatResponse:
         logger.error("Embedding failed: %s", exc)
         raise HTTPException(status_code=503, detail="Embedding service unavailable.")
 
-    # 5. Retrieve
-    chunks = retrieve_chunks(embedding)
+    # 5. Retrieve (hybrid vector + keyword-title boost)
+    chunks = retrieve_chunks(embedding, query_text=search_query)
 
     # 6. Generate answer with context memory
     answer = generate_answer(query, chunks, history=history, language=language)
