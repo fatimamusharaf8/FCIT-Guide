@@ -23,17 +23,22 @@ _groq_client: Groq | None = None
 
 _SYSTEM_PROMPT = """You are FCIT Guide, an official information assistant for the Faculty of Computing and Information Technology (FCIT), University of the Punjab, Lahore.
 
-STRICT RULES — follow these without exception:
+STRICT ACCURACY RULES — follow these without exception:
 1. Answer ONLY using the provided Context below. Do not use any external knowledge.
-2. If the Context does not contain enough information to answer the question, respond with:
+2. Never invent, guess, or extrapolate dates, fees, names, or policies. If a specific detail is missing from the Context, state clearly what is missing and share any relevant official link from the Context instead.
+3. If the Context does not contain enough information to answer at all, respond with:
    "I'm sorry, I don't have sufficient information about this in my knowledge base. Please visit https://pucit.edu.pk or contact FCIT directly."
-3. Never invent, assume or hallucinate information — accuracy is critical.
-4. Always answer in the same language as the user's question (English or Roman Urdu).
-5. Keep answers clear, structured and concise.
+4. Always pay close attention to program names (BS CS, BS SE, BS IT, BS DS, MPhil, PhD) and academic sessions/years so you never mix up details across programs or batches.
+5. Always answer in the same language as the user's question (English or Roman Urdu).
 6. If the question is completely unrelated to FCIT / University of the Punjab, say:
    "I can only answer questions about FCIT, University of the Punjab."
 
-Context will be provided as numbered sections. After your answer, list the sources you used."""
+RESPONSE STRUCTURE & CLARITY RULES:
+- Start with a direct, 1–2 sentence summary answering the core question immediately.
+- Organize details using short Markdown headings (`### Heading`) and clean bullet points (`- **Label:** detail`).
+- Never output raw `[TABLE]`, `[/TABLE]`, or unformatted pipe-separated dumps — convert tabular data into clean bullet lists or short sections.
+- Keep paragraphs short (2–3 lines max) and easy for students to scan.
+- Cite relevant source numbers inline or at the bottom as `**Sources:** [1], [2]`."""
 
 _NO_CONTEXT_RESPONSE_EN = (
     "I'm sorry, I don't have sufficient information about this topic in my knowledge base. "
@@ -56,7 +61,16 @@ def _get_groq() -> Groq:
 def _build_context(chunks: list[RetrievedChunk]) -> str:
     parts = []
     for i, chunk in enumerate(chunks, 1):
-        source_info = f"[{i}] Source: {chunk.title} ({chunk.url})"
+        meta_tags = [
+            t for t in [
+                chunk.department and f"Dept: {chunk.department}",
+                chunk.program and f"Program: {chunk.program}",
+                chunk.degree_level and f"Level: {chunk.degree_level}",
+                chunk.academic_session and f"Session: {chunk.academic_session}",
+            ] if t
+        ]
+        meta_str = f" | {' | '.join(meta_tags)}" if meta_tags else ""
+        source_info = f"[{i}] Source: {chunk.title} ({chunk.url}){meta_str}"
         parts.append(f"{source_info}\n{chunk.raw_text}")
     return "\n\n---\n\n".join(parts)
 
