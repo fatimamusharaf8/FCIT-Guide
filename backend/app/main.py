@@ -10,6 +10,7 @@ Registered routes:
 """
 
 from __future__ import annotations
+from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, Request
@@ -22,6 +23,7 @@ from backend.app.config import settings
 from backend.app.models.schemas import HealthResponse
 from backend.app.middleware.rate_limiter import limiter
 from backend.app.routers import chat, audio, image
+from backend.app.services.embedder import warmup_embedder
 
 # ── Logging ──────────────────────────────────────────────────────
 logging.basicConfig(
@@ -30,6 +32,15 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 logger = logging.getLogger("main")
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    try:
+        warmup_embedder()
+    except Exception as exc:
+        logger.warning("Embedder warmup skipped: %s", exc)
+    yield
+
 
 # ── App ───────────────────────────────────────────────────────────
 app = FastAPI(
@@ -41,6 +52,7 @@ app = FastAPI(
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=_lifespan,
 )
 
 # ── Rate limiting ─────────────────────────────────────────────────
