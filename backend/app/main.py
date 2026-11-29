@@ -12,6 +12,7 @@ Registered routes:
 from __future__ import annotations
 from contextlib import asynccontextmanager
 import logging
+import threading
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,10 +36,12 @@ logger = logging.getLogger("main")
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    try:
-        warmup_embedder()
-    except Exception as exc:
-        logger.warning("Embedder warmup skipped: %s", exc)
+    def _bg_warmup():
+        try:
+            warmup_embedder()
+        except Exception as exc:
+            logger.warning("Embedder warmup skipped: %s", exc)
+    threading.Thread(target=_bg_warmup, daemon=True).start()
     yield
 
 
