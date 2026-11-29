@@ -19,8 +19,7 @@ logger = logging.getLogger(__name__)
 # Tags whose entire subtree should be dropped
 _REMOVE_TAGS = {
     "script", "style", "nav", "header", "footer",
-    "aside", "noscript", "iframe", "form",
-    "button", "svg", "figure", "img",
+    "aside", "noscript", "form", "button", "svg",
 }
 
 # CSS classes / IDs that indicate navigational / boilerplate content
@@ -123,24 +122,59 @@ def clean_html(html: str, base_url: str = "") -> str:
         if _has_noise_class(tag):
             tag.decompose()
 
-    # 3. Convert tables to plain text before stripping tags
+    # 3. Convert videos (iframes, video tags) to descriptive text
+    for iframe in list(soup.find_all("iframe")):
+        src = iframe.get("src", "").strip()
+        title = iframe.get("title", "").strip() or "Video Reference"
+        if src:
+            iframe.replace_with(f"\n[Video: {title} (URL: {src})]\n")
+        else:
+            iframe.decompose()
+
+    for video in list(soup.find_all("video")):
+        src = video.get("src", "").strip()
+        if not src:
+            source_tag = video.find("source")
+            if source_tag:
+                src = source_tag.get("src", "").strip()
+        if src:
+            video.replace_with(f"\n[Video: Media Clip (URL: {src})]\n")
+        else:
+            video.decompose()
+
+    # 4. Convert images and diagrams to readable markdown references
+    for img in list(soup.find_all("img")):
+        src = img.get("src", "").strip()
+        alt = img.get("alt", "").strip()
+        title = img.get("title", "").strip()
+        desc = alt or title or (src.split("/")[-1].replace("-", " ").replace("_", " ").split(".")[0] if src else "Diagram")
+        # Filter out tiny tracking pixels or spacers
+        if src and not any(skip in src.lower() for skip in ["pixel", "spacer", "1x1", "blank.gif"]):
+            img.replace_with(f"\n[Diagram/Image: {desc} (URL: {src})]\n")
+        else:
+            img.decompose()
+
+    # 5. Convert tables to plain text before stripping tags
     for table in list(soup.find_all("table")):
         table_str = _table_to_text(table)
         table.replace_with(f"\n[TABLE]\n{table_str}\n[/TABLE]\n")
 
-    # 4. Convert headings to markdown-style lines
+    # 6. Convert headings to markdown-style lines
     for level in range(1, 7):
         for h in list(soup.find_all(f"h{level}")):
             prefix = "#" * level
             text = h.get_text(" ", strip=True)
             h.replace_with(f"\n{prefix} {text}\n")
 
-    # 5. Preserve PDF and important links as readable text [Link Text](URL)
+    # 7. Preserve all links, references, and downloads as readable text
     for a in list(soup.find_all("a", href=True)):
         href = a.get("href", "").strip()
         link_text = a.get_text(" ", strip=True)
-        if href and link_text and any(ext in href.lower() for ext in [".pdf", "/curriculum", "/admission", "/department"]):
-            a.replace_with(f" {link_text} ({href}) ")
+        if href and not href.startswith(("#", "javascript:", "tel:")):
+            if link_text:
+                a.replace_with(f" {link_text} ({href}) ")
+            else:
+                a.replace_with(f" ({href}) ")
 
     # 6. Extract text
     text = soup.get_text(separator="\n")
