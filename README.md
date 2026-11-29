@@ -82,8 +82,11 @@ npm run dev
 ### 3. Run ingestion pipeline
 
 ```bash
-cd ingestion
-python run_pipeline.py
+# Full-site WordPress + BFS crawl + PDF ingestion
+python ingestion/ingest_all_pages.py
+python ingestion/crawl_full_site.py
+python ingestion/ingest_all_pages.py --html-only
+python ingestion/ingest_all_pdfs.py
 ```
 
 ### 4. Run backend server
@@ -92,6 +95,14 @@ python run_pipeline.py
 cd backend
 uvicorn app.main:app --reload
 ```
+
+---
+
+## Git Workflow & Branching
+
+- `main` — stable, production-ready releases
+- `dev` — active integration and development branch
+- `feature/<name>` — isolated feature and documentation branches merged into `dev`
 
 ---
 
