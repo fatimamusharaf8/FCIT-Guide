@@ -103,12 +103,30 @@ _STOPWORDS = {
     "and", "or", "how", "who", "when", "where", "which", "can", "you", "tell",
     "me", "about", "please", "fcit", "pucit", "pu", "university", "punjab",
     "department", "program", "programs", "does", "do", "there", "any",
+    "name", "names", "list", "give", "show", "student", "students",
 }
+
+
+def _stem_keyword(w: str) -> str:
+    """Lightweight plural/typo stemmer so 'societies'/'socities' -> 'societ', 'programs' -> 'program'."""
+    if len(w) > 5 and w.endswith("ies"):
+        return w[:-3]
+    if len(w) > 4 and w.endswith("s") and not w.endswith("ss"):
+        return w[:-1]
+    return w
 
 
 def _extract_keywords(query_text: str) -> list[str]:
     words = re.findall(r"[a-zA-Z0-9]+", query_text.lower())
-    return [w for w in words if len(w) >= 3 and w not in _STOPWORDS]
+    # Keep specific domain words even if short, drop generic stopwords
+    filtered = [w for w in words if len(w) >= 3 and w not in _STOPWORDS]
+    # Also normalize common typo 'socities' -> 'societ'
+    stems = []
+    for w in filtered:
+        s = "societ" if w.startswith("socit") else _stem_keyword(w)
+        if s not in stems:
+            stems.append(s)
+    return stems
 
 
 def _row_to_chunk(row: dict, default_sim: float = 0.0) -> RetrievedChunk:
@@ -145,7 +163,7 @@ def _keyword_title_hits(client: Client, keywords: list[str], limit: int = 8) -> 
         hits = []
         for row in resp.data or []:
             haystack = f"{row.get('title', '')} {row.get('url', '')}".lower()
-            matched = sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}\b", haystack))
+            matched = sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}", haystack))
             if matched > 0:
                 hits.append(_row_to_chunk(row, default_sim=0.45 + 0.08 * min(matched, 3)))
         return hits[:limit]
@@ -163,7 +181,7 @@ def _rerank_and_dedupe(
     scored: list[tuple[float, RetrievedChunk]] = []
     for c in chunks:
         haystack = f"{c.title} {c.url}".lower()
-        kw_matches = sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}\b", haystack))
+        kw_matches = sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}", haystack))
         boost = 0.08 * min(kw_matches, 3)
         scored.append((c.similarity + boost, c))
 
