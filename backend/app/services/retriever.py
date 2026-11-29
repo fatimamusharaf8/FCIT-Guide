@@ -48,7 +48,9 @@ The RPC function must be created in Supabase SQL editor:
 """
 
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 import logging
+import re
 from dataclasses import dataclass
 
 from supabase import create_client, Client
@@ -96,48 +98,156 @@ class RetrievedChunk:
     similarity:       float
 
 
+_STOPWORDS = {
+    "what", "is", "are", "the", "at", "in", "on", "of", "for", "to", "a", "an",
+    "and", "or", "how", "who", "when", "where", "which", "can", "you", "tell",
+    "me", "about", "please", "fcit", "pucit", "pu", "university", "punjab",
+    "department", "program", "programs", "does", "do", "there", "any",
+    "name", "names", "list", "give", "show", "student", "students",
+}
+
+
+def _stem_keyword(w: str) -> str:
+    """Lightweight plural/typo stemmer so 'societies'/'socities' -> 'societ', 'programs' -> 'program'."""
+    if len(w) > 5 and w.endswith("ies"):
+        return w[:-3]
+    if len(w) > 4 and w.endswith("s") and not w.endswith("ss"):
+        return w[:-1]
+    return w
+
+
+def _extract_keywords(query_text: str) -> list[str]:
+    words = re.findall(r"[a-zA-Z0-9]+", query_text.lower())
+    # Keep specific domain words even if short, drop generic stopwords
+    filtered = [w for w in words if len(w) >= 3 and w not in _STOPWORDS]
+    # Also normalize common typo 'socities' -> 'societ'
+    stems = []
+    for w in filtered:
+        s = "societ" if w.startswith("socit") else _stem_keyword(w)
+        if s not in stems:
+            stems.append(s)
+    return stems
+
+
+def _row_to_chunk(row: dict, default_sim: float = 0.0) -> RetrievedChunk:
+    return RetrievedChunk(
+        chunk_id=row.get("chunk_id", ""),
+        raw_text=row.get("raw_text", ""),
+        title=row.get("title", ""),
+        url=row.get("url", ""),
+        department=row.get("department", ""),
+        program=row.get("program", ""),
+        degree_level=row.get("degree_level", ""),
+        doc_type=row.get("doc_type", ""),
+        academic_session=row.get("academic_session", ""),
+        similarity=float(row.get("similarity", default_sim)),
+    )
+
+
+def _keyword_title_hits(client: Client, keywords: list[str], limit: int = 8) -> list[RetrievedChunk]:
+    """Fetch chunks whose title or url matches the main query keywords."""
+    if not keywords:
+        return []
+    # Use top 2 most specific keywords for title/url matching
+    primary_kw = keywords[:2]
+    try:
+        q = client.table("knowledge_chunks").select(
+            "chunk_id,raw_text,title,url,department,program,degree_level,doc_type,academic_session"
+        )
+        # Match first keyword in title or url, prefer chunk_index 0..2
+        or_parts = []
+        for kw in primary_kw:
+            or_parts.append(f"title.ilike.%{kw}%")
+            or_parts.append(f"url.ilike.%{kw}%")
+        resp = q.or_(",".join(or_parts)).order("scrape_date", desc=True).order("chunk_index", desc=False).limit(limit * 3).execute()
+        hits = []
+        for row in resp.data or []:
+            haystack = f"{row.get('title', '')} {row.get('url', '')}".lower()
+            matched = sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}", haystack))
+            if matched > 0:
+                hits.append(_row_to_chunk(row, default_sim=0.45 + 0.08 * min(matched, 3)))
+        return hits[:limit]
+    except Exception as exc:
+        logger.debug("Keyword title search failed: %s", exc)
+        return []
+
+
+def _rerank_and_dedupe(
+    chunks: list[RetrievedChunk],
+    keywords: list[str],
+    max_chunks: int,
+) -> list[RetrievedChunk]:
+    """Boost chunks whose title/url matches query keywords and deduplicate near-identical chunks."""
+    scored: list[tuple[float, RetrievedChunk]] = []
+    for c in chunks:
+        haystack = f"{c.title} {c.url}".lower()
+        kw_matches = sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}", haystack))
+        boost = 0.08 * min(kw_matches, 3)
+        scored.append((c.similarity + boost, c))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+
+    deduped: list[RetrievedChunk] = []
+    seen_text: set[str] = set()
+    per_url_count: dict[str, int] = {}
+
+    for score, c in scored:
+        sig = f"{c.url}|{c.raw_text[:120].strip().lower()}"
+        if sig in seen_text:
+            continue
+        url_cnt = per_url_count.get(c.url, 0)
+        if url_cnt >= 2:
+            continue
+        seen_text.add(sig)
+        per_url_count[c.url] = url_cnt + 1
+        c.similarity = round(score, 4)
+        deduped.append(c)
+        if len(deduped) >= max_chunks:
+            break
+
+    return deduped
+
+
 def retrieve_chunks(
     query_embedding: list[float],
     max_chunks: int | None = None,
     threshold: float | None = None,
+    query_text: str = "",
 ) -> list[RetrievedChunk]:
     """
-    Retrieves the top-k most relevant chunks using Supabase pgvector,
+    Retrieves the top-k most relevant chunks using hybrid Supabase pgvector + keyword-title search,
     falling back to the local vector index when Supabase is unconfigured.
     """
     max_chunks = max_chunks or settings.MAX_RETRIEVED_CHUNKS
     threshold  = threshold  or settings.SIMILARITY_THRESHOLD
+    keywords = _extract_keywords(query_text) if query_text else []
 
     client = _get_client()
     if client:
+        vector_results: list[RetrievedChunk] = []
+        kw_results: list[RetrievedChunk] = []
         try:
             resp = client.rpc(
                 "match_knowledge_chunks",
                 {
                     "query_embedding": query_embedding,
-                    "match_count":     max_chunks,
+                    "match_count":     max_chunks * 3,
                     "threshold":       threshold,
                 }
             ).execute()
-            results: list[RetrievedChunk] = []
-            for row in resp.data or []:
-                results.append(RetrievedChunk(
-                    chunk_id=         row.get("chunk_id", ""),
-                    raw_text=         row.get("raw_text", ""),
-                    title=            row.get("title", ""),
-                    url=              row.get("url", ""),
-                    department=       row.get("department", ""),
-                    program=          row.get("program", ""),
-                    degree_level=     row.get("degree_level", ""),
-                    doc_type=         row.get("doc_type", ""),
-                    academic_session= row.get("academic_session", ""),
-                    similarity=       float(row.get("similarity", 0.0)),
-                ))
-            if results:
-                logger.info("Supabase retrieved %d chunks", len(results))
-                return results
+            vector_results = [_row_to_chunk(row) for row in (resp.data or [])]
         except Exception as exc:
-            logger.warning("Supabase RPC retrieval failed (%s), trying local index", exc)
+            logger.warning("Supabase vector RPC failed (%s)", exc)
+
+        if keywords:
+            kw_results = _keyword_title_hits(client, keywords, limit=max_chunks)
+
+        combined = vector_results + kw_results
+        if combined:
+            results = _rerank_and_dedupe(combined, keywords, max_chunks)
+            logger.info("Supabase retrieved %d chunks (vector=%d, kw=%d)", len(results), len(vector_results), len(kw_results))
+            return results
+        logger.warning("Supabase returned 0 chunks, trying local index")
 
     # Local index fallback
     local_idx = _get_local_index()
