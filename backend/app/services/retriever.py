@@ -102,7 +102,7 @@ _STOPWORDS = {
     "what", "is", "are", "the", "at", "in", "on", "of", "for", "to", "a", "an",
     "and", "or", "how", "who", "when", "where", "which", "can", "you", "tell",
     "me", "about", "please", "fcit", "pucit", "pu", "university", "punjab",
-    "department", "program", "programs", "does", "do", "there", "any",
+    "department", "does", "do", "there", "any", "offer", "offered", "available",
     "name", "names", "list", "give", "show", "student", "students",
 }
 
@@ -144,6 +144,13 @@ def _row_to_chunk(row: dict, default_sim: float = 0.0) -> RetrievedChunk:
     )
 
 
+def _keyword_matches(kw: str, haystack: str) -> bool:
+    """Match keyword as whole word (or plural/society stem), avoiding 'program' -> 'programming'."""
+    if kw == "societ":
+        return bool(re.search(r"\bsociet(?:y|ies)\b", haystack))
+    return bool(re.search(rf"\b{re.escape(kw)}(?:s|es|ies)?\b", haystack))
+
+
 def _keyword_title_hits(client: Client, keywords: list[str], limit: int = 8) -> list[RetrievedChunk]:
     """Fetch chunks whose title or url matches the main query keywords."""
     if not keywords:
@@ -154,16 +161,31 @@ def _keyword_title_hits(client: Client, keywords: list[str], limit: int = 8) -> 
         q = client.table("knowledge_chunks").select(
             "chunk_id,raw_text,title,url,department,program,degree_level,doc_type,academic_session"
         )
-        # Match first keyword in title or url, prefer chunk_index 0..2
         or_parts = []
         for kw in primary_kw:
             or_parts.append(f"title.ilike.%{kw}%")
             or_parts.append(f"url.ilike.%{kw}%")
         resp = q.or_(",".join(or_parts)).order("scrape_date", desc=True).order("chunk_index", desc=False).limit(limit * 3).execute()
+        rows = list(resp.data or [])
+
+        # For general "programs" / "degrees" queries, also fetch the official overview pages directly
+        if any(k in ("program", "degree") for k in primary_kw):
+            overview_resp = (
+                client.table("knowledge_chunks")
+                .select("chunk_id,raw_text,title,url,department,program,degree_level,doc_type,academic_session")
+                .or_("url.ilike.%academic-programs%,url.eq.https://pucit.edu.pk/faq-2/,url.eq.https://pucit.edu.pk/")
+                .eq("chunk_index", 0)
+                .limit(6)
+                .execute()
+            )
+            rows = (overview_resp.data or []) + rows
+
         hits = []
-        for row in resp.data or []:
+        for row in rows:
             haystack = f"{row.get('title', '')} {row.get('url', '')}".lower()
-            matched = sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}", haystack))
+            matched = sum(1 for kw in keywords if _keyword_matches(kw, haystack))
+            if any(u in row.get("url", "").lower() for u in ("academic-programs", "faq-2")):
+                matched += 2
             if matched > 0:
                 hits.append(_row_to_chunk(row, default_sim=0.45 + 0.08 * min(matched, 3)))
         return hits[:limit]
@@ -181,7 +203,9 @@ def _rerank_and_dedupe(
     scored: list[tuple[float, RetrievedChunk]] = []
     for c in chunks:
         haystack = f"{c.title} {c.url}".lower()
-        kw_matches = sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw)}", haystack))
+        kw_matches = sum(1 for kw in keywords if _keyword_matches(kw, haystack))
+        if "academic-programs" in c.url.lower() and any(k in ("program", "degree") for k in keywords):
+            kw_matches += 1
         boost = 0.08 * min(kw_matches, 3)
         scored.append((c.similarity + boost, c))
 
