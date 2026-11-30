@@ -1,30 +1,19 @@
 # FCIT Guide 🎓
 
-**A RAG-Based Multimodal AI Chatbot for FCIT, University of the Punjab**
+**A RAG-Based Multimodal AI Assistant for FCIT, University of the Punjab**
 
-FCIT Guide lets students, prospective students, faculty, and visitors ask questions about FCIT departments, programs, admissions, fees, regulations, and more — and receive accurate, source-cited answers grounded in official university information.
-
----
-
-## Features
-
-- **Text, Audio & Image input** — type, speak, or photograph your question
-- **RAG-grounded answers** — every answer is sourced from official FCIT/PU pages
-- **Source citations** — always shows the original URL
-- **Roman Urdu support** — ask in English or Roman Urdu
-- **Anonymous chat history** — no signup required; optional Google login to persist across devices
-- **Hallucination-resistant** — refuses to answer if information isn't in the knowledge base
+FCIT Guide helps prospective students, current students, faculty, and visitors get fast, accurate, source-cited answers about the **Faculty of Computing and Information Technology (FCIT)** — including BS/MPhil/PhD programs, curricula, fee structure, admission criteria, merit lists, scholarships, student societies, and faculty profiles — grounded in official university records.
 
 ---
 
-## Project Structure
+## Key Features
 
-```
-FCIT Guide/
-├── ingestion/      # Knowledge base crawling, cleaning, chunking & embedding pipeline
-├── backend/        # FastAPI RAG server
-└── frontend/       # React + Vite chat interface
-```
+- **Grounded RAG Answers:** Uses hybrid vector + keyword retrieval over **15,700+ chunks** from `pucit.edu.pk` so answers are backed by official pages and PDFs.
+- **Source Citations:** Displays clickable source links and similarity scores under every response.
+- **Multi-Turn Context Memory:** Remembers recent conversation turns so follow-up questions work naturally.
+- **Bilingual Support:** Understands queries in both **English** and **Roman Urdu**.
+- **Hallucination-Resistant:** Refuses politely when information is missing from the knowledge base instead of guessing.
+- **Multimodal Ready:** Includes FastAPI endpoints for text (`/api/chat`), audio (`/api/audio`), and image (`/api/image`) queries.
 
 ---
 
@@ -32,93 +21,109 @@ FCIT Guide/
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18 + Vite + Tailwind CSS |
-| Backend | Python 3.11 + FastAPI + Uvicorn |
-| Database | Supabase PostgreSQL + pgvector |
-| Auth | Supabase Auth (anonymous + Google OAuth) |
-| Embeddings | sentence-transformers `all-MiniLM-L6-v2` |
-| LLM | Groq (`llama-3.3-70b-versatile`) |
-| Speech-to-Text | Groq Whisper |
-| OCR | PaddleOCR |
-| Web Scraping | Requests + BeautifulSoup + WP REST API |
+| **Frontend** | React 18, Vite, Tailwind CSS, `react-markdown`, `lucide-react` |
+| **Backend API** | Python 3.11, FastAPI, Uvicorn, Pydantic, `slowapi` |
+| **LLM & Speech** | Groq API (`qwen/qwen3.8-27b` with `openai/gpt-oss-120b` & `openai/gpt-oss-20b` fallbacks), Groq Whisper |
+| **Embeddings** | `sentence-transformers` (`all-MiniLM-L6-v2`, 384-dim) |
+| **Vector Database** | Supabase PostgreSQL + `pgvector` (with local NumPy fallback index) |
+| **Scraping & PDF Parsing** | `requests`, `beautifulsoup4`, `lxml`, `pymupdf`, `pdfplumber`, WordPress REST API + BFS crawler |
+| **Version Control** | Git & GitHub (`main`, `dev`, `feature/*` branches) |
 
 ---
 
-## Setup
+## Project Structure
 
-### Prerequisites
-- Python 3.11
-- Node 18+
-- Git
-
-### 1. Backend / Ingestion
-
-```bash
-# activate virtual environment (already created)
-.venv\Scripts\activate        # Windows
-source .venv/bin/activate     # Unix
-
-# install ingestion deps
-cd ingestion
-pip install -r requirements.txt
-
-# install backend deps
-cd ../backend
-pip install -r requirements.txt
-
-# copy env template
-cp backend/.env.example backend/.env
-# → fill in GROQ_API_KEY, SUPABASE_URL, etc.
+```text
+FCIT Guide/
+├── backend/        # FastAPI RAG server, hybrid retriever, LLM service, & API routes
+├── frontend/       # React + Vite + Tailwind CSS chat interface
+├── ingestion/      # Full-site crawlers, HTML/PDF cleaners, chunker, embedder, & Supabase uploader
+└── evaluation/     # Test dataset & RAG evaluation scripts
 ```
 
-### 2. Frontend
+---
 
+## Installation Steps
+
+### Prerequisites
+- **Python 3.11+**
+- **Node.js 18+** & `npm`
+- **Git**
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/fatimamusharaf8/FCIT-Guide.git
+cd "FCIT Guide"
+```
+
+### 2. Backend Setup
+```bash
+# Create and activate a virtual environment
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS / Linux
+
+# Install dependencies
+pip install -r backend/requirements.txt
+pip install -r ingestion/requirements.txt
+
+# Configure environment variables
+cp backend/.env.example backend/.env
+# Open backend/.env and add your SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, and GROQ_API_KEY
+```
+
+### 3. Frontend Setup
 ```bash
 cd frontend
 npm install
-npm run dev
+cd ..
 ```
 
-### 3. Run ingestion pipeline
+---
 
+## How to Run
+
+Open **two terminals** from the project root (`FCIT Guide/`):
+
+### Terminal 1 — Start the Backend Server
 ```bash
-# Full-site WordPress + BFS crawl + PDF ingestion
+.venv\Scripts\activate
+python -m uvicorn backend.app.main:app --reload --port 8000
+```
+API docs will be available at `http://127.0.0.1:8000/docs`.
+
+### Terminal 2 — Start the Frontend App
+```bash
+cd frontend
+npm run dev
+```
+Open **`http://localhost:5173`** in your browser.
+
+### (Optional) Re-run Knowledge Base Ingestion
+```bash
 python ingestion/ingest_all_pages.py
 python ingestion/crawl_full_site.py
 python ingestion/ingest_all_pages.py --html-only
 python ingestion/ingest_all_pdfs.py
 ```
 
-### 4. Run backend server
+---
 
-```bash
-cd backend
-uvicorn app.main:app --reload
-```
+## Knowledge Base Sources
+
+- **https://pucit.edu.pk/** — Official FCIT website (pages, posts, faculty profiles, society pages, curricula, calendars, merit lists, and PDFs)
+- **https://pu.edu.pk/** — University of the Punjab FCIT-related documents
 
 ---
 
 ## Git Workflow & Branching
 
-- `main` — stable, production-ready releases
-- `dev` — active integration and development branch
-- `feature/<name>` — isolated feature and documentation branches merged into `dev`
-
----
-
-## Environment Variables
-
-See [`backend/.env.example`](backend/.env.example) for all required variables.
-
----
-
-## Knowledge Base Sources
-
-- **https://pucit.edu.pk/** — Primary FCIT website (WordPress CMS)
-- **https://pu.edu.pk/** — University of the Punjab website (FCIT-related pages only)
+- `main` — stable branch
+- `dev` — active development and integration branch
+- `feature/<name>` — feature and documentation branches merged into `dev`
 
 ---
 
 ## License
 
-Academic project — University of the Punjab, FCIT.
+Final Year Project (BS Information Technology, Fall 2023–2027) — Faculty of Computing and Information Technology (FCIT), University of the Punjab, Lahore.
