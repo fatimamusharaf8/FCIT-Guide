@@ -180,14 +180,32 @@ def _keyword_title_hits(client: Client, keywords: list[str], limit: int = 8) -> 
             )
             rows = (overview_resp.data or []) + rows
 
+        # If query has 3+ keywords (e.g. a person's name + "research interests"), also search raw_text on rarer keywords
+        _generic_extra = {"research", "interest", "email", "contact", "prof", "dr", "syed", "chairman", "dean", "information", "technology"}
+        extra_kws = [k for k in keywords[2:] if k not in _generic_extra]
+        if extra_kws:
+            text_kw = extra_kws[0]
+            tq = (
+                client.table("knowledge_chunks")
+                .select("chunk_id,raw_text,title,url,department,program,degree_level,doc_type,academic_session")
+                .ilike("raw_text", f"%{text_kw}%")
+            )
+            if primary_kw:
+                tq = tq.ilike("raw_text", f"%{primary_kw[0]}%")
+            text_resp = tq.order("chunk_index", desc=False).limit(6).execute()
+            rows = (text_resp.data or []) + rows
+
         hits = []
         for row in rows:
             haystack = f"{row.get('title', '')} {row.get('url', '')}".lower()
+            text_lower = row.get("raw_text", "").lower()
             matched = sum(1 for kw in keywords if _keyword_matches(kw, haystack))
+            text_matched = sum(1 for kw in keywords if _keyword_matches(kw, text_lower))
             if any(u in row.get("url", "").lower() for u in ("academic-programs", "faq-2")):
                 matched += 2
-            if matched > 0:
-                hits.append(_row_to_chunk(row, default_sim=0.45 + 0.08 * min(matched, 3)))
+            if matched > 0 or text_matched >= 2:
+                sim = 0.45 + 0.08 * min(matched, 3) + 0.04 * min(text_matched, 3)
+                hits.append(_row_to_chunk(row, default_sim=sim))
         return hits[:limit]
     except Exception as exc:
         logger.debug("Keyword title search failed: %s", exc)
@@ -203,10 +221,12 @@ def _rerank_and_dedupe(
     scored: list[tuple[float, RetrievedChunk]] = []
     for c in chunks:
         haystack = f"{c.title} {c.url}".lower()
+        text_lower = c.raw_text.lower()
         kw_matches = sum(1 for kw in keywords if _keyword_matches(kw, haystack))
+        text_matches = sum(1 for kw in keywords if _keyword_matches(kw, text_lower))
         if "academic-programs" in c.url.lower() and any(k in ("program", "degree") for k in keywords):
             kw_matches += 1
-        boost = 0.08 * min(kw_matches, 3)
+        boost = 0.08 * min(kw_matches, 3) + 0.04 * min(text_matches, 3)
         scored.append((c.similarity + boost, c))
 
     scored.sort(key=lambda x: x[0], reverse=True)
@@ -224,7 +244,7 @@ def _rerank_and_dedupe(
             continue
         seen_text.add(sig)
         per_url_count[c.url] = url_cnt + 1
-        c.similarity = round(score, 4)
+        c.similarity = round(min(score, 1.0), 4)
         deduped.append(c)
         if len(deduped) >= max_chunks:
             break
