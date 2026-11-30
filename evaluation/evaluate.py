@@ -48,7 +48,7 @@ def run_evaluation(dataset_path: Path | None = None) -> dict:
         search_q = rewrite_to_english(q) if lang == "roman_urdu" else q
 
         vec = embed_query(search_q)
-        chunks = retrieve_chunks(vec, max_chunks=5, threshold=0.30)
+        chunks = retrieve_chunks(vec, max_chunks=5, threshold=0.30, query_text=search_q)
 
         # Check if any chunk URL contains the expected keyword
         found = False
